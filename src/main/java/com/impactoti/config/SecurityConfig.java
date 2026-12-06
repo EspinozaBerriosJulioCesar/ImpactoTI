@@ -45,7 +45,10 @@ public class SecurityConfig {
                     "/css/**",
                     "/js/**",
                     "/images/**",
-                    "/error"
+                    "/error",
+                    "/actuator/health",
+                    "/actuator/metrics",
+                    "/actuator/metrics/**"
                 ).permitAll()
                 .anyRequest().authenticated()
             )

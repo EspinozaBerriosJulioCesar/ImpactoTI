@@ -2,6 +2,7 @@ package com.impactoti.controller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.security.Principal;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -21,10 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.impactoti.model.Equipo;
+import com.impactoti.model.HistorialIncidencia;
 import com.impactoti.model.Incidencia;
 import com.impactoti.model.Tienda;
 import com.impactoti.model.Usuario;
 import com.impactoti.repository.EquipoRepository;
+import com.impactoti.repository.HistorialIncidenciaRepository;
 import com.impactoti.repository.IncidenciaRepository;
 import com.impactoti.repository.TiendaRepository;
 import com.impactoti.repository.UsuarioRepository;
@@ -42,6 +45,7 @@ public class IncidenciaController {
             Set.of("REGISTRADA", "EN_ATENCION", "RESUELTA");
 
     private final IncidenciaRepository incidenciaRepository;
+    private final HistorialIncidenciaRepository historialRepository;
     private final UsuarioRepository usuarioRepository;
     private final TiendaRepository tiendaRepository;
     private final EquipoRepository equipoRepository;
@@ -50,6 +54,7 @@ public class IncidenciaController {
 
     public IncidenciaController(
             IncidenciaRepository incidenciaRepository,
+            HistorialIncidenciaRepository historialRepository,
             UsuarioRepository usuarioRepository,
             TiendaRepository tiendaRepository,
             EquipoRepository equipoRepository,
@@ -57,6 +62,7 @@ public class IncidenciaController {
             ExcelExportService excelExportService) {
 
         this.incidenciaRepository = incidenciaRepository;
+        this.historialRepository = historialRepository;
         this.usuarioRepository = usuarioRepository;
         this.tiendaRepository = tiendaRepository;
         this.equipoRepository = equipoRepository;
@@ -83,6 +89,7 @@ public class IncidenciaController {
             @RequestParam(required = false) String nivelImpacto,
             @RequestParam(required = false) Long equipoId,
             @RequestParam(defaultValue = "0") BigDecimal impactoVentas,
+            Principal principal,
             RedirectAttributes redirectAttributes) {
 
         if (titulo == null || titulo.isBlank()
@@ -136,6 +143,14 @@ public class IncidenciaController {
                     tienda,
                     equipo);
 
+            guardarHistorial(
+                    guardada,
+                    principal.getName(),
+                    "REGISTRO",
+                    null,
+                    guardada.getEstado(),
+                    "Registro inicial de la incidencia.");
+
             log.info(
                     "Incidencia registrada. ID={}, prioridad={}, estado={}",
                     guardada.getId(),
@@ -158,6 +173,7 @@ public class IncidenciaController {
     public String actualizarEstado(
             @RequestParam(required = false) Long id,
             @RequestParam(required = false) String estado,
+            Principal principal,
             RedirectAttributes redirectAttributes) {
 
         if (id == null || estado == null
@@ -179,19 +195,55 @@ public class IncidenciaController {
             return "redirect:/incidencias";
         }
 
+        String estadoAnterior = incidencia.getEstado();
+
+        if (estadoAnterior.equals(estado)) {
+            redirectAttributes.addFlashAttribute(
+                    "mensaje", "La incidencia ya tiene ese estado.");
+            return "redirect:/incidencias";
+        }
+
         incidencia.setEstado(estado);
         Incidencia actualizada = incidenciaRepository.save(incidencia);
 
+        guardarHistorial(
+                actualizada,
+                principal.getName(),
+                "CAMBIO_ESTADO",
+                estadoAnterior,
+                estado,
+                "Actualización del estado de la incidencia.");
+
         log.info(
-                "Estado de incidencia actualizado. ID={}, nuevo estado={}",
+                "Estado actualizado. ID={}, anterior={}, nuevo={}",
                 actualizada.getId(),
-                actualizada.getEstado());
+                estadoAnterior,
+                estado);
 
         redirectAttributes.addFlashAttribute(
                 "mensaje",
                 "Estado de la incidencia actualizado correctamente.");
 
         return "redirect:/incidencias";
+    }
+
+    private void guardarHistorial(
+            Incidencia incidencia,
+            String responsable,
+            String tipo,
+            String estadoAnterior,
+            String estadoNuevo,
+            String detalle) {
+
+        HistorialIncidencia historial = new HistorialIncidencia();
+        historial.setIncidencia(incidencia);
+        historial.setUsuarioResponsable(responsable);
+        historial.setTipoMovimiento(tipo);
+        historial.setEstadoAnterior(estadoAnterior);
+        historial.setEstadoNuevo(estadoNuevo);
+        historial.setDetalle(detalle);
+
+        historialRepository.save(historial);
     }
 
     @GetMapping("/exportar")

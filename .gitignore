@@ -38,3 +38,16 @@ effective-pom.xml
 pom.xml.respaldo
 
 src/main/resources/application.properties
+
+# Archivos locales y sensibles de ImpactoTI
+logs/
+respaldos/
+*.log
+*.sql
+*.bak
+
+# Instaladores y archivos pesados
+evidencias/Docker Desktop Installer.exe
+
+# Archivos temporales
+*.tmp
